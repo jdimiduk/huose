@@ -1,0 +1,38 @@
+[project]
+name = "huose"
+version = "0.1.0"
+description = "Task scheduling and reminder service"
+readme = "README.md"
+authors = [
+    { name = "jdimiduk", email = "jtd34@cornell.edu" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "croniter>=7.0.0",
+    "fastapi>=0.165.2",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+per-file-ignores = { "migrations/versions/*" = ["E501"] }

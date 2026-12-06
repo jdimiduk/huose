@@ -1,0 +1,99 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
+from pydantic import AwareDatetime
+from sqlalchemy import select
+
+from huose.api.deps import (
+    Limit,
+    Offset,
+    SessionDep,
+    apply_changes,
+    check_references,
+    get_or_404,
+)
+from huose.models import Schedule, utcnow
+from huose.schemas import (
+    EventRead,
+    Occurrences,
+    ScheduleCreate,
+    ScheduleEventCreate,
+    ScheduleRead,
+    ScheduleUpdate,
+)
+
+router = APIRouter(prefix="/schedules", tags=["schedules"])
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_schedule(body: ScheduleCreate, session: SessionDep) -> ScheduleRead:
+    data = body.model_dump()
+    check_references(session, data)
+    schedule = Schedule(**data)
+    session.add(schedule)
+    session.commit()
+    return ScheduleRead.model_validate(schedule)
+
+
+@router.get("")
+def list_schedules(
+    session: SessionDep,
+    assignee_id: int | None = None,
+    is_active: bool | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[ScheduleRead]:
+    stmt = select(Schedule).order_by(Schedule.priority, Schedule.name, Schedule.id)
+    if assignee_id is not None:
+        stmt = stmt.where(Schedule.assignee_id == assignee_id)
+    if is_active is not None:
+        stmt = stmt.where(Schedule.is_active == is_active)
+    stmt = stmt.limit(limit).offset(offset)
+    return [ScheduleRead.model_validate(s) for s in session.scalars(stmt)]
+
+
+@router.get("/{schedule_id}")
+def get_schedule(schedule_id: int, session: SessionDep) -> ScheduleRead:
+    return ScheduleRead.model_validate(get_or_404(session, Schedule, schedule_id))
+
+
+@router.patch("/{schedule_id}")
+def update_schedule(schedule_id: int, body: ScheduleUpdate, session: SessionDep) -> ScheduleRead:
+    schedule = get_or_404(session, Schedule, schedule_id)
+    data = body.changes()
+    check_references(session, data)
+    apply_changes(schedule, data)
+    session.commit()
+    return ScheduleRead.model_validate(schedule)
+
+
+@router.delete("/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_schedule(schedule_id: int, session: SessionDep) -> None:
+    # Generated events are kept as history; their schedule_id is set NULL by the DB.
+    session.delete(get_or_404(session, Schedule, schedule_id))
+    session.commit()
+
+
+@router.get("/{schedule_id}/occurrences")
+def preview_occurrences(
+    schedule_id: int,
+    session: SessionDep,
+    after: AwareDatetime | None = None,
+    count: Annotated[int, Query(ge=1, le=50)] = 5,
+) -> Occurrences:
+    schedule = get_or_404(session, Schedule, schedule_id)
+    return Occurrences(
+        schedule_id=schedule.id,
+        timezone=schedule.timezone,
+        occurrences=schedule.next_occurrences(after or utcnow(), count),
+    )
+
+
+@router.post("/{schedule_id}/events", status_code=status.HTTP_201_CREATED)
+def generate_event(schedule_id: int, body: ScheduleEventCreate, session: SessionDep) -> EventRead:
+    """Create the event for one occurrence of this schedule (409 if it already exists)."""
+    schedule = get_or_404(session, Schedule, schedule_id)
+    event = schedule.create_event(body.starts_at)
+    session.add(event)
+    session.commit()
+    return EventRead.model_validate(event)

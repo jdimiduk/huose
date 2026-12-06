@@ -111,9 +111,23 @@ class TimestampMixin:
     )
 
 
-def _validate_priority(value: int) -> int:
+def validate_priority(value: int) -> int:
     if not PRIORITY_HIGHEST <= value <= PRIORITY_LOWEST:
         raise ValueError(f"priority must be between {PRIORITY_HIGHEST} and {PRIORITY_LOWEST}")
+    return value
+
+
+def validate_cron(value: str) -> str:
+    if not croniter.is_valid(value):
+        raise ValueError(f"invalid cron expression: {value!r}")
+    return value
+
+
+def validate_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError(f"unknown timezone: {value!r}") from exc
     return value
 
 
@@ -172,21 +186,15 @@ class Schedule(TimestampMixin, Base):
 
     @validates("cron_expression")
     def _validate_cron(self, _key: str, value: str) -> str:
-        if not croniter.is_valid(value):
-            raise ValueError(f"invalid cron expression: {value!r}")
-        return value
+        return validate_cron(value)
 
     @validates("timezone")
     def _validate_timezone(self, _key: str, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"unknown timezone: {value!r}") from exc
-        return value
+        return validate_timezone(value)
 
     @validates("priority")
     def _validate_priority(self, _key: str, value: int) -> int:
-        return _validate_priority(value)
+        return validate_priority(value)
 
     def next_occurrences(self, after: datetime, count: int = 1) -> list[datetime]:
         """Next `count` cron fire times strictly after `after`, evaluated in the
@@ -256,7 +264,7 @@ class Event(TimestampMixin, Base):
 
     @validates("priority")
     def _validate_priority(self, _key: str, value: int) -> int:
-        return _validate_priority(value)
+        return validate_priority(value)
 
     @property
     def late_at(self) -> datetime | None:
@@ -264,6 +272,11 @@ class Event(TimestampMixin, Base):
         if self.starts_at is None or self.active_duration is None:
             return None
         return self.starts_at + self.active_duration
+
+    @property
+    def current_status(self) -> EventStatus:
+        """`effective_status()` evaluated now."""
+        return self.effective_status()
 
     def effective_status(self, now: datetime | None = None) -> EventStatus:
         """Status as it should be at `now`. Manual/terminal statuses (completed, ignored,

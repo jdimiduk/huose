@@ -1,3 +1,8 @@
+import os
+
+# Must be set before huose modules read settings; tests drive the scheduler explicitly.
+os.environ["HUOSE_SCHEDULER_ENABLED"] = "false"
+
 from collections.abc import Iterator
 
 import pytest

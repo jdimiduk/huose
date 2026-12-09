@@ -62,6 +62,9 @@ def update_schedule(schedule_id: int, body: ScheduleUpdate, session: SessionDep)
     schedule = get_or_404(session, Schedule, schedule_id)
     data = body.changes()
     check_references(session, data)
+    if data.get("is_active") and not schedule.is_active:
+        # Resuming a deliberate pause: don't backfill occurrences missed while paused.
+        data["last_generated_at"] = utcnow()
     apply_changes(schedule, data)
     session.commit()
     return ScheduleRead.model_validate(schedule)

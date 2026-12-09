@@ -1,3 +1,8 @@
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -5,8 +10,21 @@ from sqlalchemy.exc import IntegrityError
 
 from huose.api import api_router
 from huose.api.deps import SessionDep
+from huose.config import get_settings
+from huose.scheduler import run_forever
 
-app = FastAPI(title="Huose", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(run_forever()) if get_settings().scheduler_enabled else None
+    yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="Huose", version="0.1.0", lifespan=lifespan)
 app.include_router(api_router)
 
 

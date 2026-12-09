@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import enum
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter
@@ -196,20 +198,26 @@ class Schedule(TimestampMixin, Base):
     def _validate_priority(self, _key: str, value: int) -> int:
         return validate_priority(value)
 
-    def next_occurrences(self, after: datetime, count: int = 1) -> list[datetime]:
-        """Next `count` cron fire times strictly after `after`, evaluated in the
-        schedule's timezone (so DST is respected) and returned in UTC."""
+    def iter_occurrences(self, after: datetime) -> Iterator[datetime]:
+        """Endless cron fire times strictly after `after`, evaluated in the schedule's
+        timezone (so DST is respected) and yielded in UTC."""
         if after.tzinfo is None:
             raise ValueError("`after` must be timezone-aware")
         tz = ZoneInfo(self.timezone or "UTC")
         it = croniter(self.cron_expression, after.astimezone(tz))
-        return [it.get_next(datetime).astimezone(UTC) for _ in range(count)]
+        while True:
+            yield it.get_next(datetime).astimezone(UTC)
+
+    def next_occurrences(self, after: datetime, count: int = 1) -> list[datetime]:
+        """The next `count` fire times strictly after `after`, in UTC."""
+        return list(islice(self.iter_occurrences(after), count))
 
     def create_event(self, starts_at: datetime) -> Event:
         """Build (but don't add/flush) an event for one occurrence. Template fields are
         copied so later edits to the schedule don't rewrite history."""
         return Event(
             name=self.name,
+            status=EventStatus.SCHEDULED,
             description=self.description,
             # Column defaults only apply at flush, so fall back for unsaved schedules.
             priority=self.priority if self.priority is not None else PRIORITY_DEFAULT,

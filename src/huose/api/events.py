@@ -37,6 +37,8 @@ def create_event(body: EventCreate, session: SessionDep) -> EventRead:
     check_references(session, data)
     _sync_completed_at(data)
     event = Event(**data)
+    # e.g. an undated or already-started event is stored as active, not scheduled.
+    event.sync_time_status()
     session.add(event)
     session.commit()
     return EventRead.model_validate(event)
@@ -82,6 +84,8 @@ def update_event(event_id: int, body: EventUpdate, session: SessionDep) -> Event
     check_references(session, data)
     _sync_completed_at(data, current=event)
     apply_changes(event, data)
+    # e.g. "reopen" (status=active) on an event whose window has passed is stored as late.
+    event.sync_time_status()
     session.commit()
     return EventRead.model_validate(event)
 

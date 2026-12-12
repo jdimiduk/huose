@@ -14,12 +14,14 @@ from huose.api.deps import (
 )
 from huose.models import Schedule, utcnow
 from huose.schemas import (
+    CronExpression,
     EventRead,
     Occurrences,
     ScheduleCreate,
     ScheduleEventCreate,
     ScheduleRead,
     ScheduleUpdate,
+    Timezone,
 )
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
@@ -50,6 +52,22 @@ def list_schedules(
         stmt = stmt.where(Schedule.is_active == is_active)
     stmt = stmt.limit(limit).offset(offset)
     return [ScheduleRead.model_validate(s) for s in session.scalars(stmt)]
+
+
+@router.get("/preview")
+def preview_unsaved(
+    cron_expression: Annotated[CronExpression, Query()],
+    timezone: Annotated[Timezone, Query()] = "UTC",
+    after: AwareDatetime | None = None,
+    count: Annotated[int, Query(ge=1, le=50)] = 5,
+) -> Occurrences:
+    """Next fire times for a cron/timezone pair before the schedule is saved (for forms)."""
+    draft = Schedule(name="preview", cron_expression=cron_expression, timezone=timezone)
+    return Occurrences(
+        schedule_id=None,
+        timezone=timezone,
+        occurrences=draft.next_occurrences(after or utcnow(), count),
+    )
 
 
 @router.get("/{schedule_id}")
@@ -97,6 +115,7 @@ def generate_event(schedule_id: int, body: ScheduleEventCreate, session: Session
     """Create the event for one occurrence of this schedule (409 if it already exists)."""
     schedule = get_or_404(session, Schedule, schedule_id)
     event = schedule.create_event(body.starts_at)
+    event.sync_time_status()
     session.add(event)
     session.commit()
     return EventRead.model_validate(event)

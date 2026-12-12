@@ -281,6 +281,12 @@ class Event(TimestampMixin, Base):
             return None
         return self.starts_at + self.active_duration
 
+    def sync_time_status(self, now: datetime | None = None) -> None:
+        """If the stored status is time-driven (scheduled/active/late), replace it with the
+        one the active window implies at `now`. Manual statuses are left alone."""
+        if self.status in TIME_DRIVEN_STATUSES:
+            self.status = self.effective_status(now)
+
     @property
     def current_status(self) -> EventStatus:
         """`effective_status()` evaluated now."""

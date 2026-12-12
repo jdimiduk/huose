@@ -1,0 +1,58 @@
+import { NavLink, Outlet } from 'react-router'
+import { FirstUserSetup, UserPicker } from './components/UserPicker'
+import { useCurrentUser } from './currentUserContext'
+
+function NavItem({ to, children }: { to: string; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      end
+      className={({ isActive }) =>
+        `rounded-md px-3 py-1.5 text-sm font-medium ${
+          isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:text-slate-900'
+        }`
+      }
+    >
+      {children}
+    </NavLink>
+  )
+}
+
+export default function App() {
+  const { isLoading, error, currentUser } = useCurrentUser()
+
+  let body
+  if (isLoading) body = <p className="mt-16 text-center text-sm text-slate-500">Loading…</p>
+  else if (error)
+    body = (
+      <p className="mt-16 text-center text-sm text-red-600">
+        Can't reach the server: {error.message}
+      </p>
+    )
+  else if (!currentUser) body = <FirstUserSetup />
+  // Keyed by user so form state resets when switching who you are acting as.
+  else body = <Outlet key={currentUser.id} />
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="relative border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-6">
+            <span className="flex items-center gap-2 font-semibold text-slate-900">
+              <img src="/favicon.svg" alt="" className="h-6 w-6" />
+              Huose
+            </span>
+            {currentUser && (
+              <nav className="flex gap-1">
+                <NavItem to="/">My tasks</NavItem>
+                <NavItem to="/new">New</NavItem>
+              </nav>
+            )}
+          </div>
+          <UserPicker />
+        </div>
+      </header>
+      <main className="mx-auto max-w-4xl px-4 py-8">{body}</main>
+    </div>
+  )
+}

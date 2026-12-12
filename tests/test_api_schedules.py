@@ -88,3 +88,28 @@ def test_generate_event_and_conflict(client: TestClient):
     # Deleting the schedule keeps the event as history.
     client.delete(f"/api/schedules/{sid}")
     assert client.get(f"/api/events/{event['id']}").json()["schedule_id"] is None
+
+
+def test_preview_unsaved_schedule(client: TestClient):
+    r = client.get(
+        "/api/schedules/preview",
+        params={
+            "cron_expression": "0 9 * * *",
+            "timezone": "America/New_York",
+            "after": "2026-03-06T15:00:00Z",
+            "count": 2,
+        },
+    )
+    assert r.status_code == 200
+    assert r.json() == {
+        "schedule_id": None,
+        "timezone": "America/New_York",
+        "occurrences": ["2026-03-07T14:00:00Z", "2026-03-08T13:00:00Z"],
+    }
+    assert client.get("/api/schedules").json() == []  # nothing persisted
+    bad = client.get("/api/schedules/preview", params={"cron_expression": "nope"})
+    assert bad.status_code == 422
+    bad_tz = client.get(
+        "/api/schedules/preview", params={"cron_expression": "* * * * *", "timezone": "Nope/X"}
+    )
+    assert bad_tz.status_code == 422

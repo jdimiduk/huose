@@ -1,0 +1,34 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import App from './App'
+import { CurrentUserProvider } from './currentUser'
+import './index.css'
+import CreatePage from './pages/CreatePage'
+import TasksPage from './pages/TasksPage'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
+})
+
+const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <App />,
+    children: [
+      { index: true, element: <TasksPage /> },
+      { path: 'new', element: <CreatePage /> },
+    ],
+  },
+])
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <CurrentUserProvider>
+        <RouterProvider router={router} />
+      </CurrentUserProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+)

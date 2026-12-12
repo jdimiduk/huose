@@ -102,7 +102,7 @@ def _generate_for_schedule(
         if occ in existing:
             continue
         event = schedule.create_event(occ)
-        event.status = event.effective_status(now)  # backfilled events start active/late
+        event.sync_time_status(now)  # backfilled events start active/late
         session.add(event)
         created.append(event)
     schedule.last_generated_at = occurrences[-1]

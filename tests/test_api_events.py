@@ -11,7 +11,7 @@ def test_event_crud(client: TestClient):
     r = client.post("/api/events", json={"name": "Call plumber"})
     assert r.status_code == 201
     event = r.json()
-    assert event["status"] == "scheduled"
+    assert event["status"] == "active"  # undated: open right away
     assert event["effective_status"] == "active"  # undated one-off is simply open
     assert event["late_at"] is None and event["completed_at"] is None
 
@@ -28,7 +28,7 @@ def test_effective_status_reflects_window(client: TestClient):
         "/api/events",
         json={"name": "late", "starts_at": iso(now - timedelta(hours=3)), "active_duration": 3600},
     ).json()
-    assert late["status"] == "scheduled"
+    assert late["status"] == "late"
     assert late["effective_status"] == "late"
     assert late["late_at"] == iso(now - timedelta(hours=2))
 
@@ -87,7 +87,7 @@ def test_list_events_filters_and_order(client: TestClient):
 
     completed = client.get("/api/events", params={"status": "completed"}).json()
     assert [e["name"] for e in completed] == ["other"]
-    multi = client.get("/api/events", params=[("status", "completed"), ("status", "scheduled")])
+    multi = client.get("/api/events", params=[("status", "completed"), ("status", "active")])
     assert len(multi.json()) == 5
 
     window = client.get(
@@ -95,3 +95,32 @@ def test_list_events_filters_and_order(client: TestClient):
         params={"starts_after": iso(t0), "starts_before": iso(t0 + timedelta(hours=1))},
     ).json()
     assert {e["name"] for e in window} == {"low", "high-sooner", "other"}
+
+
+def test_stored_status_matches_window_on_write(client: TestClient):
+    now = datetime.now(UTC)
+    undated = client.post("/api/events", json={"name": "undated"}).json()
+    assert undated["status"] == "active"  # visible in the default active/late view
+
+    started = client.post(
+        "/api/events", json={"name": "started", "starts_at": iso(now - timedelta(hours=1))}
+    ).json()
+    assert started["status"] == "active"
+
+    future = client.post(
+        "/api/events", json={"name": "future", "starts_at": iso(now + timedelta(hours=1))}
+    ).json()
+    assert future["status"] == "scheduled"
+
+    overdue = client.post(
+        "/api/events",
+        json={"name": "overdue", "starts_at": iso(now - timedelta(hours=3)), "active_duration": 60},
+    ).json()
+    assert overdue["status"] == "late"
+    client.patch(f"/api/events/{overdue['id']}", json={"status": "completed"})
+    reopened = client.patch(f"/api/events/{overdue['id']}", json={"status": "active"}).json()
+    assert reopened["status"] == "late"
+
+    # Manual statuses are kept as given.
+    shelved = client.post("/api/events", json={"name": "s", "status": "backlogged"}).json()
+    assert shelved["status"] == "backlogged"

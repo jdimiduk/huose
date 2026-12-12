@@ -1,5 +1,6 @@
 from datetime import timedelta
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +11,8 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./huose.db"
     echo_sql: bool = False
+    # Built web frontend (`npm run build` in frontend/). Served at / when the directory exists.
+    frontend_dist: Path = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
     # Background job: generates events from schedules and persists status transitions.
     scheduler_enabled: bool = True

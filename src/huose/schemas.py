@@ -120,7 +120,7 @@ class ScheduleRead(_Read):
 
 
 class Occurrences(BaseModel):
-    schedule_id: int
+    schedule_id: int | None  # None for a preview of an unsaved schedule
     timezone: str
     occurrences: list[AwareDatetime]
 

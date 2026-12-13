@@ -152,8 +152,8 @@ def test_resuming_paused_schedule_skips_paused_period(client: TestClient):
     resumed_cursor = datetime.fromisoformat(resumed["last_generated_at"])
     assert abs(datetime.now(UTC) - resumed_cursor) < timedelta(minutes=1)
 
-    # Patching other fields of an active schedule leaves the cursor alone.
-    again = client.patch(f"/api/schedules/{sid}", json={"is_active": True, "priority": 2}).json()
+    # Re-sending is_active=true on an active schedule is not a resume.
+    again = client.patch(f"/api/schedules/{sid}", json={"is_active": True}).json()
     assert again["last_generated_at"] == resumed["last_generated_at"]
 
 

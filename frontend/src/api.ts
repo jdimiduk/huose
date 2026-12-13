@@ -51,6 +51,7 @@ export interface Schedule {
   starts_at: string | null
   ends_at: string | null
   last_generated_at: string | null
+  next_occurrence: string | null // null when paused or finished
   assignee_id: number | null
   created_by_id: number | null
 }
@@ -144,16 +145,23 @@ export const api = {
   listUsers: () => request<User[]>('GET', `/users${query({ limit: 200 })}`),
   createUser: (body: { name: string; role: UserRole }) => request<User>('POST', '/users', body),
 
-  listEvents: (params: { assigneeId: number; statuses: EventStatus[]; limit?: number }) =>
+  /** `assigneeIds` omitted means everyone's events. */
+  listEvents: (params: { assigneeIds?: number[]; statuses: EventStatus[]; limit?: number }) =>
     request<HuoseEvent[]>(
       'GET',
-      `/events${query({ assignee_id: params.assigneeId, status: params.statuses, limit: params.limit ?? 200 })}`,
+      `/events${query({ assignee_id: params.assigneeIds, status: params.statuses, limit: params.limit ?? 200 })}`,
     ),
   createEvent: (body: EventInput) => request<HuoseEvent>('POST', '/events', body),
   setEventStatus: (id: number, status: EventStatus) =>
     request<HuoseEvent>('PATCH', `/events/${id}`, { status }),
 
+  listSchedules: (params: { assigneeId?: number } = {}) =>
+    request<Schedule[]>('GET', `/schedules${query({ assignee_id: params.assigneeId, limit: 200 })}`),
+  getSchedule: (id: number) => request<Schedule>('GET', `/schedules/${id}`),
   createSchedule: (body: ScheduleInput) => request<Schedule>('POST', '/schedules', body),
+  updateSchedule: (id: number, patch: Partial<ScheduleInput> & { is_active?: boolean }) =>
+    request<Schedule>('PATCH', `/schedules/${id}`, patch),
+  deleteSchedule: (id: number) => request<void>('DELETE', `/schedules/${id}`),
   previewSchedule: (cron: string, timezone: string, count = 5) =>
     request<Occurrences>(
       'GET',

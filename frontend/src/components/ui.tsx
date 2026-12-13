@@ -29,6 +29,26 @@ export function Button({
   )
 }
 
+/** A pill-shaped on/off toggle, used for filter lists. */
+export function Chip({
+  pressed,
+  className = '',
+  ...props
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-pressed'> & { pressed: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+        pressed
+          ? 'border-teal-700 bg-teal-700 text-white'
+          : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+      } ${className}`}
+      {...props}
+    />
+  )
+}
+
 export function Field({
   label,
   htmlFor,

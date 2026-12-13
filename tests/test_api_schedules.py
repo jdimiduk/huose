@@ -113,3 +113,73 @@ def test_preview_unsaved_schedule(client: TestClient):
         "/api/schedules/preview", params={"cron_expression": "* * * * *", "timezone": "Nope/X"}
     )
     assert bad_tz.status_code == 422
+
+
+def _seed_schedule_with_tasks(client: TestClient, session_factory):
+    """Daily 09:00 schedule with one past completed task, one started task, and two
+    upcoming pre-generated ones. Returns (schedule id, now)."""
+    from datetime import UTC, datetime, timedelta
+
+    from huose.models import Event, EventStatus
+
+    now = datetime.now(UTC)
+    sid = client.post("/api/schedules", json=BASE).json()["id"]
+    with session_factory() as s:
+        rows = [
+            (now - timedelta(days=2), EventStatus.COMPLETED),
+            (now - timedelta(hours=1), EventStatus.ACTIVE),
+            (now + timedelta(hours=2), EventStatus.SCHEDULED),
+            (now + timedelta(hours=26), EventStatus.SCHEDULED),
+        ]
+        s.add_all(
+            Event(name="t", schedule_id=sid, starts_at=at, status=status) for at, status in rows
+        )
+        s.commit()
+    return sid, now
+
+
+def _event_statuses(client: TestClient) -> list[str]:
+    params = [("status", s) for s in ("scheduled", "active", "late", "completed")]
+    return sorted(e["status"] for e in client.get("/api/events", params=params).json())
+
+
+def test_next_occurrence(client: TestClient):
+    sched = client.post("/api/schedules", json=BASE).json()
+    assert sched["next_occurrence"] is not None
+    paused = client.patch(f"/api/schedules/{sched['id']}", json={"is_active": False}).json()
+    assert paused["next_occurrence"] is None
+    ended = client.post("/api/schedules", json=BASE | {"ends_at": "2020-01-01T00:00:00Z"}).json()
+    assert ended["next_occurrence"] is None
+    future = client.post("/api/schedules", json=BASE | {"starts_at": "2099-01-01T00:00:00Z"}).json()
+    assert future["next_occurrence"] == "2099-01-01T09:00:00Z"
+
+
+def test_editing_schedule_discards_upcoming_tasks_only(client: TestClient, api_session_factory):
+    from datetime import datetime
+
+    sid, now = _seed_schedule_with_tasks(client, api_session_factory)
+    assert _event_statuses(client) == ["active", "completed", "scheduled", "scheduled"]
+
+    updated = client.patch(f"/api/schedules/{sid}", json={"cron_expression": "0 18 * * *"}).json()
+    assert _event_statuses(client) == ["active", "completed"]
+    assert datetime.fromisoformat(updated["last_generated_at"]) >= now
+
+    # The job then regenerates upcoming tasks from the new settings.
+    from huose.scheduler import run_tick
+
+    with api_session_factory() as s:
+        created = run_tick(s).created
+        assert created and all(e.starts_at.hour == 18 for e in created)
+
+
+def test_pausing_and_deleting_discard_upcoming_tasks(client: TestClient, api_session_factory):
+    sid, _ = _seed_schedule_with_tasks(client, api_session_factory)
+    client.patch(f"/api/schedules/{sid}", json={"is_active": False})
+    assert _event_statuses(client) == ["active", "completed"]
+
+    sid2, _ = _seed_schedule_with_tasks(client, api_session_factory)
+    assert client.delete(f"/api/schedules/{sid2}").status_code == 204
+    events = client.get("/api/events", params=[("status", "active"), ("status", "completed")])
+    # Second schedule's history is kept (schedule link cleared); first schedule's remains linked.
+    assert sorted((e["schedule_id"] is None) for e in events.json()) == [False, False, True, True]
+    assert _event_statuses(client) == ["active", "active", "completed", "completed"]

@@ -208,6 +208,20 @@ class Schedule(TimestampMixin, Base):
         while True:
             yield it.get_next(datetime).astimezone(UTC)
 
+    @property
+    def next_occurrence(self) -> datetime | None:
+        """Next time this schedule will fire from now, honouring its start/end window;
+        None when paused or finished."""
+        if not self.is_active:
+            return None
+        after = utcnow()
+        if self.starts_at is not None and self.starts_at > after:
+            after = self.starts_at - timedelta(microseconds=1)
+        occurrence = next(self.iter_occurrences(after))
+        if self.ends_at is not None and occurrence > self.ends_at:
+            return None
+        return occurrence
+
     def next_occurrences(self, after: datetime, count: int = 1) -> list[datetime]:
         """The next `count` fire times strictly after `after`, in UTC."""
         return list(islice(self.iter_occurrences(after), count))

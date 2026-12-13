@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { api, EVENT_STATUSES, OPEN_STATUSES, type EventStatus, type HuoseEvent } from '../api'
-import { Button, PriorityBadge, StatusBadge } from '../components/ui'
+import { api, EVENT_STATUSES, OPEN_STATUSES, type EventStatus, type HuoseEvent, type User } from '../api'
+import { Button, Chip, PriorityBadge, StatusBadge } from '../components/ui'
 import { useCurrentUser } from '../currentUserContext'
 import { formatDateTime, relative } from '../lib/time'
 
@@ -23,11 +23,43 @@ function useStatusFilter(): [EventStatus[], (next: EventStatus[]) => void] {
   const setSelected = (next: EventStatus[]) => {
     const isDefault =
       next.length === DEFAULT_STATUSES.length && DEFAULT_STATUSES.every((s) => next.includes(s))
-    const p = new URLSearchParams()
-    if (next.length === 0) p.set('status', ALL)
-    else if (!isDefault) EVENT_STATUSES.filter((s) => next.includes(s)).forEach((s) => p.append('status', s))
-    setParams(p, { replace: true })
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev) // keep the people filter
+        p.delete('status')
+        if (next.length === 0) p.set('status', ALL)
+        else if (!isDefault) EVENT_STATUSES.filter((s) => next.includes(s)).forEach((s) => p.append('status', s))
+        return p
+      },
+      { replace: true },
+    )
   }
+  return [selected, setSelected]
+}
+
+/** Whose tasks to show, as user ids, or null for everyone. Admins choose it (in the URL:
+ * ?user=1&user=3 or ?user=all); no param, and always for members, means just the acting user. */
+function usePeopleFilter(me: User, users: User[], isAdmin: boolean): [number[] | null, (next: number[] | null) => void] {
+  const [params, setParams] = useSearchParams()
+  const raw = params.getAll('user')
+  let selected: number[] | null = [me.id]
+  if (isAdmin && raw.includes(ALL)) selected = null
+  else if (isAdmin && raw.length > 0) {
+    const known = users.filter((u) => raw.includes(String(u.id))).map((u) => u.id)
+    if (known.length > 0) selected = known
+  }
+
+  const setSelected = (next: number[] | null) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev) // keep the status filter
+        p.delete('user')
+        if (next === null) p.set('user', ALL)
+        else if (!(next.length === 1 && next[0] === me.id)) next.forEach((id) => p.append('user', String(id)))
+        return p
+      },
+      { replace: true },
+    )
   return [selected, setSelected]
 }
 
@@ -48,7 +80,7 @@ function timing(e: HuoseEvent): string {
   }
 }
 
-function TaskCard({ event }: { event: HuoseEvent }) {
+function TaskCard({ event, assignee }: { event: HuoseEvent; assignee?: string }) {
   const queryClient = useQueryClient()
   const update = useMutation({
     mutationFn: (status: EventStatus) => api.setEventStatus(event.id, status),
@@ -78,6 +110,7 @@ function TaskCard({ event }: { event: HuoseEvent }) {
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             <PriorityBadge priority={event.priority} />
             <span title={event.starts_at ? formatDateTime(event.starts_at) : undefined}>{timing(event)}</span>
+            {assignee !== undefined && <span>Assigned to {assignee}</span>}
           </p>
         </div>
         <div className="flex shrink-0 gap-1.5">
@@ -108,24 +141,32 @@ function TaskCard({ event }: { event: HuoseEvent }) {
 const PAGE_LIMIT = 200
 
 export default function TasksPage() {
-  const { currentUser } = useCurrentUser()
+  const { currentUser, users, isAdmin } = useCurrentUser()
+  const me = currentUser!
   const [selected, setSelected] = useStatusFilter()
-  const userId = currentUser!.id
+  const [people, setPeople] = usePeopleFilter(me, users, isAdmin)
+  const justMe = people !== null && people.length === 1 && people[0] === me.id
+  // The acting user first, then everyone else by name.
+  const peopleOptions = [me, ...users.filter((u) => u.id !== me.id).sort((a, b) => a.name.localeCompare(b.name))]
+  const nameOf = (id: number | null) => users.find((u) => u.id === id)?.name ?? 'nobody'
 
   const events = useQuery({
-    queryKey: ['events', userId, selected],
-    queryFn: () => api.listEvents({ assigneeId: userId, statuses: selected, limit: PAGE_LIMIT }),
+    queryKey: ['events', people ?? ALL, selected],
+    queryFn: () => api.listEvents({ assigneeIds: people ?? undefined, statuses: selected, limit: PAGE_LIMIT }),
     refetchInterval: 60_000, // pick up newly generated / newly late tasks
   })
 
   const toggle = (s: EventStatus) =>
     setSelected(selected.includes(s) ? selected.filter((x) => x !== s) : [...selected, s])
+  const shown = people ?? peopleOptions.map((u) => u.id) // "everyone" shows every chip as on
+  const togglePerson = (id: number) =>
+    setPeople(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id])
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">My tasks</h1>
+          <h1 className="text-xl font-semibold text-slate-900">{justMe ? 'My tasks' : 'Tasks'}</h1>
           <p className="text-sm text-slate-500">Highest priority first, then soonest.</p>
         </div>
         <Link to="/new" className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
@@ -133,25 +174,41 @@ export default function TasksPage() {
         </Link>
       </div>
 
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show tasks for">
+          <span className="mr-1 text-sm text-slate-500">Show tasks for</span>
+          {peopleOptions.map((u) => {
+            const on = shown.includes(u.id)
+            const last = on && shown.length === 1
+            return (
+              <Chip
+                key={u.id}
+                pressed={on}
+                disabled={last}
+                title={last ? 'At least one person must be selected' : undefined}
+                onClick={() => togglePerson(u.id)}
+                className="disabled:cursor-default"
+              >
+                {u.id === me.id ? `${u.name} (you)` : u.name}
+              </Chip>
+            )
+          })}
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <Button variant="ghost" onClick={() => setPeople(null)} aria-pressed={people === null}>
+            Everyone
+          </Button>
+          <Button variant="ghost" onClick={() => setPeople([me.id])}>
+            Just me
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
-        {EVENT_STATUSES.map((s) => {
-          const on = selected.includes(s)
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(s)}
-              className={`rounded-full border px-3 py-1 text-sm capitalize transition-colors ${
-                on
-                  ? 'border-teal-700 bg-teal-700 text-white'
-                  : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
-              }`}
-            >
-              {s}
-            </button>
-          )
-        })}
+        {EVENT_STATUSES.map((s) => (
+          <Chip key={s} pressed={selected.includes(s)} onClick={() => toggle(s)} className="capitalize">
+            {s}
+          </Chip>
+        ))}
         <span className="mx-1 h-5 w-px bg-slate-200" />
         <Button variant="ghost" onClick={() => setSelected([])} aria-pressed={selected.length === 0}>
           All
@@ -178,7 +235,7 @@ export default function TasksPage() {
         <>
           <ul className="space-y-3">
             {events.data!.map((e) => (
-              <TaskCard key={e.id} event={e} />
+              <TaskCard key={e.id} event={e} assignee={justMe ? undefined : nameOf(e.assignee_id)} />
             ))}
           </ul>
           {events.data!.length >= PAGE_LIMIT && (

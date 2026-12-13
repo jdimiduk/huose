@@ -25,18 +25,22 @@ def session() -> Iterator[Session]:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    # One shared in-memory connection so every request sees the same database.
+def api_session_factory() -> Iterator[sessionmaker[Session]]:
+    """Sessions on the same in-memory database the `client` fixture's API uses."""
+    # One shared connection so every request (and the test) sees the same database.
     engine = make_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    yield sessionmaker(bind=engine, expire_on_commit=False)
+    engine.dispose()
 
+
+@pytest.fixture
+def client(api_session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
     def override() -> Iterator[Session]:
-        with factory() as s:
+        with api_session_factory() as s:
             yield s
 
     app.dependency_overrides[get_session] = override
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
-    engine.dispose()

@@ -47,7 +47,7 @@ def create_event(body: EventCreate, session: SessionDep) -> EventRead:
 @router.get("")
 def list_events(
     session: SessionDep,
-    assignee_id: int | None = None,
+    assignee_id: Annotated[list[int] | None, Query()] = None,
     schedule_id: int | None = None,
     status_: Annotated[list[EventStatus] | None, Query(alias="status")] = None,
     starts_after: AwareDatetime | None = None,
@@ -55,11 +55,11 @@ def list_events(
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> list[EventRead]:
-    """Events in priority order, then soonest first. `status` filters on the stored status
-    (repeat the parameter for several)."""
+    """Events in priority order, then soonest first. `status` filters on the stored status;
+    repeat `status` or `assignee_id` to match any of several values."""
     stmt = select(Event).order_by(Event.priority, Event.starts_at.asc().nulls_last(), Event.id)
-    if assignee_id is not None:
-        stmt = stmt.where(Event.assignee_id == assignee_id)
+    if assignee_id:
+        stmt = stmt.where(Event.assignee_id.in_(assignee_id))
     if schedule_id is not None:
         stmt = stmt.where(Event.schedule_id == schedule_id)
     if status_:

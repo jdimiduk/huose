@@ -6,6 +6,8 @@ import App from './App'
 import { CurrentUserProvider } from './currentUser'
 import './index.css'
 import CreatePage from './pages/CreatePage'
+import EditSchedulePage from './pages/EditSchedulePage'
+import SchedulesPage from './pages/SchedulesPage'
 import TasksPage from './pages/TasksPage'
 
 const queryClient = new QueryClient({
@@ -19,6 +21,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <TasksPage /> },
       { path: 'new', element: <CreatePage /> },
+      { path: 'schedules', element: <SchedulesPage /> },
+      { path: 'schedules/:id/edit', element: <EditSchedulePage /> },
     ],
   },
 ])

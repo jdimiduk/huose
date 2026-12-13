@@ -115,6 +115,7 @@ class ScheduleRead(_Read):
     starts_at: AwareDatetime | None
     ends_at: AwareDatetime | None
     last_generated_at: AwareDatetime | None
+    next_occurrence: AwareDatetime | None  # None when paused or past ends_at
     assignee_id: int | None
     created_by_id: int | None
 

@@ -1,8 +1,10 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 from pydantic import AwareDatetime
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from huose.api.deps import (
     Limit,
@@ -12,7 +14,7 @@ from huose.api.deps import (
     check_references,
     get_or_404,
 )
-from huose.models import Schedule, utcnow
+from huose.models import Event, EventStatus, Schedule, utcnow
 from huose.schemas import (
     CronExpression,
     EventRead,
@@ -25,6 +27,20 @@ from huose.schemas import (
 )
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
+
+
+def _discard_future_events(session: Session, schedule: Schedule, now: datetime) -> None:
+    """Drop this schedule's pre-generated tasks that haven't started yet (still `scheduled`),
+    and rewind the generator cursor so the background job recreates upcoming tasks from the
+    schedule's current settings. Started, completed or otherwise handled tasks are kept."""
+    session.execute(
+        delete(Event).where(
+            Event.schedule_id == schedule.id,
+            Event.status == EventStatus.SCHEDULED,
+            Event.starts_at > now,
+        )
+    )
+    schedule.last_generated_at = now
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -80,18 +96,28 @@ def update_schedule(schedule_id: int, body: ScheduleUpdate, session: SessionDep)
     schedule = get_or_404(session, Schedule, schedule_id)
     data = body.changes()
     check_references(session, data)
-    if data.get("is_active") and not schedule.is_active:
-        # Resuming a deliberate pause: don't backfill occurrences missed while paused.
-        data["last_generated_at"] = utcnow()
+    now = utcnow()
+    resuming = data.get("is_active") is True and not schedule.is_active
+    pausing = data.get("is_active") is False and schedule.is_active
+    edited = bool(data.keys() - {"is_active"})
     apply_changes(schedule, data)
+    if pausing or edited:
+        # Upcoming tasks were generated from the old settings (or shouldn't exist while paused).
+        _discard_future_events(session, schedule, now)
+    elif resuming:
+        # Don't backfill occurrences missed during a deliberate pause.
+        schedule.last_generated_at = now
     session.commit()
     return ScheduleRead.model_validate(schedule)
 
 
 @router.delete("/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_schedule(schedule_id: int, session: SessionDep) -> None:
-    # Generated events are kept as history; their schedule_id is set NULL by the DB.
-    session.delete(get_or_404(session, Schedule, schedule_id))
+    # Upcoming untouched tasks go with it; past/handled ones are kept as history and their
+    # schedule_id is set NULL by the DB.
+    schedule = get_or_404(session, Schedule, schedule_id)
+    _discard_future_events(session, schedule, utcnow())
+    session.delete(schedule)
     session.commit()
 
 

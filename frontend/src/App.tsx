@@ -1,12 +1,13 @@
 import { NavLink, Outlet } from 'react-router'
 import { FirstUserSetup, UserPicker } from './components/UserPicker'
 import { useCurrentUser } from './currentUserContext'
+import { NewDraftProvider } from './newDraft'
 
 function NavItem({ to, children }: { to: string; children: string }) {
   return (
     <NavLink
       to={to}
-      end
+      end={to === '/'} // "/schedules" stays highlighted on /schedules/:id/edit
       className={({ isActive }) =>
         `rounded-md px-3 py-1.5 text-sm font-medium ${
           isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:text-slate-900'
@@ -31,7 +32,13 @@ export default function App() {
     )
   else if (!currentUser) body = <FirstUserSetup />
   // Keyed by user so form state resets when switching who you are acting as.
-  else body = <Outlet key={currentUser.id} />
+  else
+    body = (
+      // The draft provider sits outside the per-user Outlet so New-page drafts survive navigation.
+      <NewDraftProvider>
+        <Outlet key={currentUser.id} />
+      </NewDraftProvider>
+    )
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -45,6 +52,7 @@ export default function App() {
             {currentUser && (
               <nav className="flex gap-1">
                 <NavItem to="/">My tasks</NavItem>
+                <NavItem to="/schedules">Schedules</NavItem>
                 <NavItem to="/new">New</NavItem>
               </nav>
             )}

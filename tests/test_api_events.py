@@ -97,6 +97,20 @@ def test_list_events_filters_and_order(client: TestClient):
     assert {e["name"] for e in window} == {"low", "high-sooner", "other"}
 
 
+def test_list_events_for_several_assignees(client: TestClient):
+    ada, bo, cy = (
+        client.post("/api/users", json={"name": n}).json()["id"] for n in ("Ada", "Bo", "Cy")
+    )
+    t0 = datetime(2026, 3, 1, tzinfo=UTC)
+    for name, uid, prio in [("ada", ada, 3), ("bo", bo, 1), ("cy", cy, 2), ("nobody", None, 1)]:
+        body = {"name": name, "assignee_id": uid, "priority": prio, "starts_at": iso(t0)}
+        client.post("/api/events", json=body)
+
+    both = client.get("/api/events", params=[("assignee_id", ada), ("assignee_id", bo)]).json()
+    assert [e["name"] for e in both] == ["bo", "ada"]  # still priority order across people
+    assert len(client.get("/api/events").json()) == 4
+
+
 def test_stored_status_matches_window_on_write(client: TestClient):
     now = datetime.now(UTC)
     undated = client.post("/api/events", json={"name": "undated"}).json()

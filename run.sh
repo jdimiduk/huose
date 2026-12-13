@@ -21,6 +21,17 @@ for cmd in uv npm; do
   command -v "$cmd" >/dev/null || { echo "error: '$cmd' is not installed or not on PATH" >&2; exit 1; }
 done
 
+# Fail early, with a useful message, if a port is taken (e.g. by a server left running).
+port_in_use() { (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (: <"/dev/tcp/::1/$1") 2>/dev/null; }
+check_port() { # check_port <port> <what> <env var>
+  port_in_use "$1" || return 0
+  echo "error: port $1 ($2) is already in use. Stop whatever is using it, or set $3." >&2
+  command -v ss >/dev/null && ss -ltnpH "sport = :$1" 2>/dev/null | sed 's/^/  /' >&2
+  exit 1
+}
+check_port "$API_PORT" API API_PORT
+[[ $MODE == dev ]] && check_port "$WEB_PORT" web WEB_PORT
+
 echo "==> Installing dependencies"
 uv sync --quiet
 if [[ ! -d frontend/node_modules || frontend/package-lock.json -nt frontend/node_modules ]]; then
@@ -32,16 +43,21 @@ uv run --quiet alembic upgrade head
 
 # Each background job gets its own process group (job control), so cleanup can stop a
 # job together with its children (uvicorn's reloader, Vite's esbuild, the output prefixer).
+# Jobs get stdin from /dev/null: a background process group that reads the terminal is
+# suspended by the OS (SIGTTIN), and Vite reads it for its keyboard shortcuts.
 set -m
 pgids=()
 start() { # start <label> <command...>
   local label="$1"; shift
-  "$@" 2>&1 | sed -u "s/^/[$label] /" &
+  "$@" </dev/null 2>&1 | sed -u "s/^/[$label] /" &
   pgids+=("$(ps -o pgid= "$!" | tr -d ' ')")
 }
 cleanup() {
   trap - INT TERM EXIT
-  for pgid in "${pgids[@]}"; do kill -TERM -- "-$pgid" 2>/dev/null || true; done
+  for pgid in "${pgids[@]}"; do
+    kill -TERM -- "-$pgid" 2>/dev/null || true
+    kill -CONT -- "-$pgid" 2>/dev/null || true # a suspended process only acts on TERM once resumed
+  done
   wait 2>/dev/null || true
 }
 trap cleanup EXIT

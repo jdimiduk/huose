@@ -56,6 +56,11 @@ export interface Schedule {
   created_by_id: number | null
 }
 
+/** The shared board's columns, as user ids from left to right. */
+export interface Board {
+  user_ids: number[]
+}
+
 export interface Occurrences {
   schedule_id: number | null
   timezone: string
@@ -167,4 +172,7 @@ export const api = {
       'GET',
       `/schedules/preview${query({ cron_expression: cron, timezone, count })}`,
     ),
+
+  getBoard: () => request<Board>('GET', '/board'),
+  setBoard: (userIds: number[]) => request<Board>('PUT', '/board', { user_ids: userIds }),
 }

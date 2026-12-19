@@ -5,6 +5,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import App from './App'
 import { CurrentUserProvider } from './currentUser'
 import './index.css'
+import BoardPage from './pages/BoardPage'
 import CreatePage from './pages/CreatePage'
 import EditSchedulePage from './pages/EditSchedulePage'
 import SchedulesPage from './pages/SchedulesPage'
@@ -20,6 +21,7 @@ const router = createBrowserRouter([
     element: <App />,
     children: [
       { index: true, element: <TasksPage /> },
+      { path: 'board', element: <BoardPage /> },
       { path: 'new', element: <CreatePage /> },
       { path: 'schedules', element: <SchedulesPage /> },
       { path: 'schedules/:id/edit', element: <EditSchedulePage /> },

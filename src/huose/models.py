@@ -324,3 +324,17 @@ class Event(TimestampMixin, Base):
 
     def __repr__(self) -> str:
         return f"Event(id={self.id!r}, name={self.name!r}, status={self.status!r})"
+
+
+class BoardColumn(Base):
+    """One person's column on the shared board. Deleting the user removes their column."""
+
+    __tablename__ = "board_columns"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+
+    def __repr__(self) -> str:
+        return f"BoardColumn(user_id={self.user_id!r}, position={self.position!r})"

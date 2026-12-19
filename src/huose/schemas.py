@@ -70,6 +70,21 @@ class UserRead(_Read):
     role: UserRole
 
 
+# --- Board -------------------------------------------------------------------------------
+
+
+class Board(BaseModel):
+    """The shared board's columns: user ids, left to right."""
+
+    user_ids: list[int] = Field(max_length=200)
+
+    @model_validator(mode="after")
+    def _no_duplicates(self) -> Self:
+        if len(set(self.user_ids)) != len(self.user_ids):
+            raise ValueError("user_ids must not repeat")
+        return self
+
+
 # --- Schedules ---------------------------------------------------------------------------
 
 

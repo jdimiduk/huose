@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useMatch } from 'react-router'
 import { FirstUserSetup, UserPicker } from './components/UserPicker'
 import { useCurrentUser } from './currentUserContext'
 import { NewDraftProvider } from './newDraft'
@@ -21,6 +21,8 @@ function NavItem({ to, children }: { to: string; children: string }) {
 
 export default function App() {
   const { isLoading, error, currentUser } = useCurrentUser()
+  // The board's columns need the full window width; other pages read better narrow.
+  const width = useMatch('/board') ? 'max-w-none' : 'max-w-4xl'
 
   let body
   if (isLoading) body = <p className="mt-16 text-center text-sm text-slate-500">Loading…</p>
@@ -43,7 +45,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="relative border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-3 px-4 py-3`}>
           <div className="flex items-center gap-6">
             <span className="flex items-center gap-2 font-semibold text-slate-900">
               <img src="/favicon.svg" alt="" className="h-6 w-6" />
@@ -52,6 +54,7 @@ export default function App() {
             {currentUser && (
               <nav className="flex gap-1">
                 <NavItem to="/">My tasks</NavItem>
+                <NavItem to="/board">Board</NavItem>
                 <NavItem to="/schedules">Schedules</NavItem>
                 <NavItem to="/new">New</NavItem>
               </nav>
@@ -60,7 +63,7 @@ export default function App() {
           <UserPicker />
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-8">{body}</main>
+      <main className={`mx-auto ${width} px-4 py-8`}>{body}</main>
     </div>
   )
 }

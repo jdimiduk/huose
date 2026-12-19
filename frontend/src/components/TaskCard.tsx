@@ -41,9 +41,14 @@ export function TaskCard({
 
   return (
     <li
-      className={`rounded-lg border bg-white shadow-xs ${compact ? 'p-3' : 'p-4'} ${
-        late ? 'border-red-200 border-l-4 border-l-red-500' : 'border-slate-200'
-      }`}
+      className={
+        compact
+          ? // Flush: the board column's dividers separate cards.
+            `p-3 ${late ? 'border-l-4 border-l-red-500 bg-red-50/50' : 'bg-white'}`
+          : `rounded-lg border bg-white p-4 shadow-xs ${
+              late ? 'border-red-200 border-l-4 border-l-red-500' : 'border-slate-200'
+            }`
+      }
     >
       <div className={compact ? 'space-y-3' : 'flex flex-wrap items-start justify-between gap-3'}>
         <div className="min-w-0 flex-1">

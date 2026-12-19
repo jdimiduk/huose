@@ -84,7 +84,7 @@ function Column({
     <section
       aria-label={user.name}
       {...dropProps}
-      className={`flex w-72 shrink-0 flex-col rounded-lg bg-slate-100 p-2 ring-2 transition-shadow ${
+      className={`flex min-w-64 flex-1 flex-col ring-2 ring-inset transition-shadow ${
         dropHere ? 'ring-teal-500' : 'ring-transparent'
       } ${controls && dragging === controls.index ? 'opacity-50' : ''}`}
     >
@@ -95,11 +95,13 @@ function Column({
           controls?.setDragging(controls.index)
         }}
         onDragEnd={() => controls?.setDragging(null)}
-        className={`flex items-center gap-1 px-1 pb-2 ${controls ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2 ${
+          controls ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
         title={controls ? 'Drag to reorder' : undefined}
       >
         <h2 className="min-w-0 flex-1 truncate font-medium text-slate-900">{name}</h2>
-        <span className="rounded-full bg-white px-2 text-xs text-slate-500" aria-label="Task count">
+        <span className="rounded-full bg-white px-2 text-xs text-slate-500 ring-1 ring-slate-200" aria-label="Task count">
           {events.data ? events.data.length : '…'}
         </span>
         {controls && (
@@ -126,22 +128,20 @@ function Column({
       </header>
 
       {events.isLoading ? (
-        <p className="px-1 text-sm text-slate-500">Loading…</p>
+        <p className="p-3 text-sm text-slate-500">Loading…</p>
       ) : events.error ? (
-        <p className="px-1 text-sm text-red-600">Couldn't load tasks: {events.error.message}</p>
+        <p className="p-3 text-sm text-red-600">Couldn't load tasks: {events.error.message}</p>
       ) : events.data!.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
-          Nothing here
-        </p>
+        <p className="p-6 text-center text-sm text-slate-400">Nothing here</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-slate-200 border-b border-slate-200">
           {events.data!.map((e) => (
             <TaskCard key={e.id} event={e} compact />
           ))}
         </ul>
       )}
       {events.data && events.data.length >= COLUMN_LIMIT && (
-        <p className="mt-2 text-center text-xs text-slate-500">Showing the first {COLUMN_LIMIT}.</p>
+        <p className="p-2 text-center text-xs text-slate-500">Showing the first {COLUMN_LIMIT}.</p>
       )}
     </section>
   )
@@ -241,7 +241,7 @@ export default function BoardPage() {
           )}
         </div>
       ) : (
-        <div className="flex items-start gap-4 overflow-x-auto pb-4">
+        <div className="flex divide-x divide-slate-200 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-xs">
           {columns.map((id, index) => (
             <Column
               key={id}

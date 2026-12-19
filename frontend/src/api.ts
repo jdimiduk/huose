@@ -19,6 +19,13 @@ export interface User {
   role: UserRole
   created_at: string
   updated_at: string
+  /** Set when the user has a picture; changes whenever it does. */
+  image_version: number | null
+}
+
+/** URL of a user's picture (versioned, so browsers can cache it forever), or null. */
+export function userImageUrl(user: Pick<User, 'id' | 'image_version'>): string | null {
+  return user.image_version == null ? null : `/api/users/${user.id}/image?v=${user.image_version}`
 }
 
 export interface HuoseEvent {
@@ -119,10 +126,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // A Blob (e.g. an image file) is sent as-is with its own type; anything else as JSON.
+  const raw = body instanceof Blob
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers:
+      body === undefined ? undefined : { 'Content-Type': raw ? body.type || 'application/octet-stream' : 'application/json' },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   })
   if (!res.ok) {
     let detail: unknown
@@ -149,6 +159,8 @@ function query(params: Record<string, string | number | (string | number)[] | un
 export const api = {
   listUsers: () => request<User[]>('GET', `/users${query({ limit: 200 })}`),
   createUser: (body: { name: string; role: UserRole }) => request<User>('POST', '/users', body),
+  uploadUserImage: (id: number, image: Blob) => request<User>('PUT', `/users/${id}/image`, image),
+  deleteUserImage: (id: number) => request<void>('DELETE', `/users/${id}/image`),
 
   /** `assigneeIds` omitted means everyone's events. */
   listEvents: (params: { assigneeIds?: number[]; statuses: EventStatus[]; limit?: number }) =>

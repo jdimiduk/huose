@@ -8,6 +8,7 @@ import './index.css'
 import BoardPage from './pages/BoardPage'
 import CreatePage from './pages/CreatePage'
 import EditSchedulePage from './pages/EditSchedulePage'
+import ProfilePage from './pages/ProfilePage'
 import SchedulesPage from './pages/SchedulesPage'
 import TasksPage from './pages/TasksPage'
 
@@ -23,6 +24,7 @@ const router = createBrowserRouter([
       { index: true, element: <TasksPage /> },
       { path: 'board', element: <BoardPage /> },
       { path: 'new', element: <CreatePage /> },
+      { path: 'profile', element: <ProfilePage /> },
       { path: 'schedules', element: <SchedulesPage /> },
       { path: 'schedules/:id/edit', element: <EditSchedulePage /> },
     ],

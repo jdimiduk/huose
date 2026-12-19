@@ -68,6 +68,7 @@ class UserUpdate(_Update):
 class UserRead(_Read):
     name: str
     role: UserRole
+    image_version: int | None = None  # set when the user has a picture; changes with it
 
 
 # --- Board -------------------------------------------------------------------------------

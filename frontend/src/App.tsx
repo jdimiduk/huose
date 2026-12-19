@@ -22,7 +22,8 @@ function NavItem({ to, children }: { to: string; children: string }) {
 export default function App() {
   const { isLoading, error, currentUser } = useCurrentUser()
   // The board's columns need the full window width; other pages read better narrow.
-  const width = useMatch('/board') ? 'max-w-none' : 'max-w-4xl'
+  const onBoard = useMatch('/board') !== null
+  const width = onBoard ? 'max-w-none' : 'max-w-4xl'
 
   let body
   if (isLoading) body = <p className="mt-16 text-center text-sm text-slate-500">Loading…</p>
@@ -43,7 +44,8 @@ export default function App() {
     )
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    // On the board, the page is a flex column so the board can stretch to the window's bottom.
+    <div className={`min-h-screen bg-slate-50 text-slate-900 ${onBoard ? 'flex flex-col' : ''}`}>
       <header className="relative border-b border-slate-200 bg-white">
         <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-3 px-4 py-3`}>
           <div className="flex items-center gap-6">
@@ -57,13 +59,14 @@ export default function App() {
                 <NavItem to="/board">Board</NavItem>
                 <NavItem to="/schedules">Schedules</NavItem>
                 <NavItem to="/new">New</NavItem>
+                <NavItem to="/profile">Profile</NavItem>
               </nav>
             )}
           </div>
           <UserPicker />
         </div>
       </header>
-      <main className={`mx-auto ${width} px-4 py-8`}>{body}</main>
+      <main className={`mx-auto ${width} px-4 py-8 ${onBoard ? 'flex w-full flex-1 flex-col' : ''}`}>{body}</main>
     </div>
   )
 }

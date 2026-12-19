@@ -44,7 +44,7 @@ export function TaskCard({
       className={
         compact
           ? // Flush: the board column's dividers separate cards.
-            `p-3 ${late ? 'border-l-4 border-l-red-500 bg-red-50/50' : 'bg-white'}`
+            `p-3 ${late ? 'border-l-4 border-l-red-500 bg-red-50' : 'bg-white'}`
           : `rounded-lg border bg-white p-4 shadow-xs ${
               late ? 'border-red-200 border-l-4 border-l-red-500' : 'border-slate-200'
             }`

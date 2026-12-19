@@ -6,7 +6,7 @@ import { useCurrentUser } from '../currentUserContext'
 import { ADMIN, makeEvent, MEMBER, mockFetch, renderPage } from '../test/utils'
 import BoardPage from './BoardPage'
 
-const CY: User = { id: 3, name: 'Cy', role: 'member', created_at: '', updated_at: '' }
+const CY: User = { id: 3, name: 'Cy', role: 'member', created_at: '', updated_at: '', image_version: null }
 
 // BoardPage expects a current user (App only renders it once one is loaded).
 function WhenUserLoaded({ children }: { children: ReactElement }) {
@@ -129,6 +129,22 @@ describe('BoardPage', () => {
     renderPage(page, { actingAs: MEMBER })
     expect(await screen.findByText('An admin can choose who appears here.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add everyone' })).not.toBeInTheDocument()
+  })
+
+  it("shows each person's picture behind their column, in place of the empty message", async () => {
+    mockFetch((url) => {
+      if (url.pathname === '/api/users') return [{ ...ADMIN, image_version: 42 }, MEMBER]
+      if (url.pathname === '/api/board') return { user_ids: [ADMIN.id, MEMBER.id] }
+      return []
+    })
+    renderPage(page, { actingAs: ADMIN })
+    const adaBody = within(await screen.findByRole('region', { name: 'Ada' })).getByTestId('column-body')
+    const boBody = within(screen.getByRole('region', { name: 'Bo' })).getByTestId('column-body')
+
+    expect(adaBody.style.backgroundImage).toBe('url("/api/users/1/image?v=42")')
+    expect(boBody.style.backgroundImage).toBe('')
+    expect(await within(boBody).findByText('Nothing here')).toBeInTheDocument()
+    expect(within(adaBody).queryByText('Nothing here')).not.toBeInTheDocument()
   })
 
   it('applies the status filter to every column', async () => {

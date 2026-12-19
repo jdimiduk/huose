@@ -86,7 +86,7 @@ describe('TasksPage', () => {
   })
 
   describe('people filter', () => {
-    const CY: User = { id: 3, name: 'Cy', role: 'member', created_at: '', updated_at: '' }
+    const CY: User = { id: 3, name: 'Cy', role: 'member', created_at: '', updated_at: '', image_version: null }
     const lastParams = (fetchMock: ReturnType<typeof mockFetch>) => eventRequests(fetchMock).at(-1)!.url.searchParams
     const peopleMock = () =>
       mockFetch((url) =>

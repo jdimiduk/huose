@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ButtonHTMLAttributes, type DragEvent } from 'react'
 import { Link } from 'react-router'
-import { api, type Board, type EventStatus, type User } from '../api'
+import { api, userImageUrl, type Board, type EventStatus, type User } from '../api'
 import { StatusFilter } from '../components/StatusFilter'
 import { TaskCard } from '../components/TaskCard'
 import { Button } from '../components/ui'
@@ -61,6 +61,7 @@ function Column({
     refetchInterval: 60_000,
   })
   const name = isMe ? `${user.name} (you)` : user.name
+  const image = userImageUrl(user)
 
   // Dragging a header onto another column moves it to that column's place.
   const dragging = controls?.dragging ?? null
@@ -127,22 +128,32 @@ function Column({
         )}
       </header>
 
-      {events.isLoading ? (
-        <p className="p-3 text-sm text-slate-500">Loading…</p>
-      ) : events.error ? (
-        <p className="p-3 text-sm text-red-600">Couldn't load tasks: {events.error.message}</p>
-      ) : events.data!.length === 0 ? (
-        <p className="p-6 text-center text-sm text-slate-400">Nothing here</p>
-      ) : (
-        <ul className="divide-y divide-slate-200 border-b border-slate-200">
-          {events.data!.map((e) => (
-            <TaskCard key={e.id} event={e} compact />
-          ))}
-        </ul>
-      )}
-      {events.data && events.data.length >= COLUMN_LIMIT && (
-        <p className="p-2 text-center text-xs text-slate-500">Showing the first {COLUMN_LIMIT}.</p>
-      )}
+      {/* The person's picture fills the column; opaque cards cover it, so it shows through
+          only below them, and in full once everything is done. */}
+      <div
+        data-testid="column-body"
+        className="flex-1 bg-cover bg-center"
+        style={image ? { backgroundImage: `url("${image}")` } : undefined}
+      >
+        {events.isLoading ? (
+          <p className="bg-white p-3 text-sm text-slate-500">Loading…</p>
+        ) : events.error ? (
+          <p className="bg-white p-3 text-sm text-red-600">Couldn't load tasks: {events.error.message}</p>
+        ) : events.data!.length === 0 ? (
+          !image && <p className="p-6 text-center text-sm text-slate-400">Nothing here</p>
+        ) : (
+          <ul className="divide-y divide-slate-200 border-b border-slate-200">
+            {events.data!.map((e) => (
+              <TaskCard key={e.id} event={e} compact />
+            ))}
+          </ul>
+        )}
+        {events.data && events.data.length >= COLUMN_LIMIT && (
+          <p className="border-b border-slate-200 bg-white p-2 text-center text-xs text-slate-500">
+            Showing the first {COLUMN_LIMIT}.
+          </p>
+        )}
+      </div>
     </section>
   )
 }
@@ -201,7 +212,8 @@ export default function BoardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    // Fills the window's height (App makes <main> a flex column here) so pictures have room.
+    <div className="flex flex-1 flex-col space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Board</h1>
@@ -241,7 +253,7 @@ export default function BoardPage() {
           )}
         </div>
       ) : (
-        <div className="flex divide-x divide-slate-200 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-xs">
+        <div className="flex flex-1 divide-x divide-slate-200 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-xs">
           {columns.map((id, index) => (
             <Column
               key={id}

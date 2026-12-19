@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Interval,
+    LargeBinary,
     MetaData,
     String,
     Text,
@@ -153,6 +154,15 @@ class User(TimestampMixin, Base):
     assigned_events: Mapped[list[Event]] = relationship(
         back_populates="assignee", foreign_keys="Event.assignee_id", passive_deletes=True
     )
+    # Loaded with the user (without the bytes) so listings can report whether a picture exists.
+    image: Mapped[UserImage | None] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def image_version(self) -> int | None:
+        """Changes whenever the picture does (ms timestamp), for cache-busting its URL."""
+        return int(self.image.updated_at.timestamp() * 1000) if self.image else None
 
     def __repr__(self) -> str:
         return f"User(id={self.id!r}, name={self.name!r}, role={self.role!r})"
@@ -338,3 +348,20 @@ class BoardColumn(Base):
 
     def __repr__(self) -> str:
         return f"BoardColumn(user_id={self.user_id!r}, position={self.position!r})"
+
+
+class UserImage(Base):
+    """A user's optional picture, shown behind their board column."""
+
+    __tablename__ = "user_images"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(50))
+    # Deferred so loading users (and their image rows) never pulls in the bytes.
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    def __repr__(self) -> str:
+        return f"UserImage(user_id={self.user_id!r}, content_type={self.content_type!r})"

@@ -6,8 +6,8 @@ import type { HuoseEvent, Schedule, User } from '../api'
 import { CurrentUserProvider } from '../currentUser'
 import { NewDraftProvider } from '../newDraft'
 
-export const ADMIN: User = { id: 1, name: 'Ada', role: 'admin', created_at: '', updated_at: '' }
-export const MEMBER: User = { id: 2, name: 'Bo', role: 'member', created_at: '', updated_at: '' }
+export const ADMIN: User = { id: 1, name: 'Ada', role: 'admin', created_at: '', updated_at: '', image_version: null }
+export const MEMBER: User = { id: 2, name: 'Bo', role: 'member', created_at: '', updated_at: '', image_version: null }
 
 export function makeEvent(overrides: Partial<HuoseEvent> = {}): HuoseEvent {
   return {
